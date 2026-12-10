@@ -1,13 +1,13 @@
 # module_data 数据源 handler 清单
 
-> 自动生成。当前支持 **78** 个数据源。
+> 自动生成。当前支持 **79** 个数据源。
 
 每个源一个 `<name>_handler/` 目录,含 `<name>_handler.py`(实现)、`connection_args.py`(连接参数,可转 JSON Schema 渲染表单)、`requirements.txt`(独立依赖,惰性加载)、多数含 `README.md` + `icon.svg`。新增源 = 加目录,`_discover()` 自动注册。
 
 **能力位**:读 / 写 / 抽取(dlt)/ 结构 / 流式 / 向量 / 接口(可生成数据服务)。
 
 
-## 关系型 / 数仓 / OLAP (54)
+## 关系型 / 数仓 / OLAP (55)
 
 | source_type | 名称 | 读 | 写 | 抽 | 构 | 流 | 向 | 接 | 主要连接参数 |
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|---|
@@ -29,6 +29,7 @@
 | `duckdb` | DuckDB | ✓ | ✓ | ✓ | ✓ |  |  | ✓ | database, read_only |
 | `edgelessdb` | EdgelessDB | ✓ | ✓ | ✓ | ✓ |  |  | ✓ | user, password, database, host, port, ssl |
 | `firebird` | Firebird | ✓ | ✓ | ✓ | ✓ |  |  | ✓ | host, database, user, password |
+| `floo` | Floo | ✓ | ✓ | ✓ | ✓ |  |  | ✓ | url, host, port, user, password, database, sslmode |
 | `greptimedb` | GreptimeDB | ✓ | ✓ | ✓ | ✓ |  |  | ✓ | host, port, user, password, database |
 | `hana` | SAP HANA | ✓ | ✓ | ✓ | ✓ |  |  | ✓ | address, port, user, password, schema, database |
 | `hive` | Apache Hive | ✓ | ✓ | ✓ | ✓ |  |  | ✓ | username, password, database, host, port, auth |
