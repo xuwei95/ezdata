@@ -1,6 +1,6 @@
 # module_data 数据源 handler 清单
 
-> 自动生成。当前支持 **79** 个数据源。
+> 自动生成。当前支持 **80** 个数据源。
 
 每个源一个 `<name>_handler/` 目录,含 `<name>_handler.py`(实现)、`connection_args.py`(连接参数,可转 JSON Schema 渲染表单)、`requirements.txt`(独立依赖,惰性加载)、多数含 `README.md` + `icon.svg`。新增源 = 加目录,`_discover()` 自动注册。
 
@@ -67,11 +67,12 @@
 | `vitess` | Vitess | ✓ | ✓ | ✓ | ✓ |  |  | ✓ | host, port, user, password, database |
 | `yugabyte` | YugabyteDB | ✓ | ✓ | ✓ | ✓ |  |  | ✓ | host, port, user, password, database |
 
-## 时序库 (2)
+## 时序库 (3)
 
 | source_type | 名称 | 读 | 写 | 抽 | 构 | 流 | 向 | 接 | 主要连接参数 |
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|---|
 | `influxdb` | InfluxDB | ✓ | ✓ | ✓ | ✓ |  |  | ✓ | host, token, database, org |
+| `iotdb` | Apache IoTDB | ✓ | ✓ | ✓ | ✓ |  |  |  | host, port, user, password, database, time_zone, timestamp_unit |
 | `tdengine` | TDengine | ✓ |  | ✓ | ✓ |  |  | ✓ | user, password, database, url, token |
 
 ## 文档库 (4)
