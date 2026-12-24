@@ -38,7 +38,11 @@ connection_args = OrderedDict(
     },
     time_zone={
         'type': ARG_TYPE.STR,
-        'description': 'Optional IANA time zone for parsing timestamps, for example Asia/Shanghai. Defaults to the client local zone.',
+        'description': (
+            'Optional IANA time zone for parsing timestamps, for example Asia/Shanghai. '
+            'Defaults to the apache-iotdb client default (Session.DEFAULT_ZONE_ID), which is '
+            'resolved from the host local time zone.'
+        ),
         'required': False,
         'label': 'Time zone',
     },

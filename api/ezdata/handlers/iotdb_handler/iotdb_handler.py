@@ -28,7 +28,6 @@ from ezdata.handlers.iotdb_handler.connection_args import connection_args, conne
 
 _TIMESTAMP_UNITS = ('s', 'ms', 'us', 'ns')
 _SELECT_RE = re.compile(r'^\s*(?:select|with)\b', re.IGNORECASE)
-_LIMIT_RE = re.compile(r'\blimit\b', re.IGNORECASE)
 
 
 def _quote_ident(name: str) -> str:
@@ -174,18 +173,20 @@ class IoTDBHandler(Connector):
             if not database:
                 raise ValueError('IoTDB handler requires a database')
 
+            from iotdb.Session import Session
             from iotdb.table_session_pool import TableSessionPool, TableSessionPoolConfig
 
+            # Resolve the client default explicitly: Session.DEFAULT_ZONE_ID is
+            # derived from the host local time zone when the client is imported.
+            time_zone = self.arg('time_zone') or Session.DEFAULT_ZONE_ID
             config_kwargs: dict[str, Any] = {
                 'node_urls': [f'{host}:{port}'],
                 'username': self.arg('user', 'username', default='root'),
                 'password': self.arg('password', default='root'),
                 'database': database,
                 'enable_redirection': True,
+                'time_zone': str(time_zone),
             }
-            time_zone = self.arg('time_zone')
-            if time_zone:
-                config_kwargs['time_zone'] = str(time_zone)
             return TableSessionPool(TableSessionPoolConfig(**config_kwargs))
 
         return self._lazy('_pool', _make)
@@ -276,13 +277,23 @@ class IoTDBHandler(Connector):
     def _with_limit(statement: str, limit: int | None) -> str:
         if not isinstance(statement, str):
             raise ValueError('IoTDB queries must be SQL strings')
+        if limit is not None and int(limit) < 0:
+            raise ValueError('limit must be non-negative')
         sql = statement.strip().rstrip(';').rstrip()
-        if limit is not None and _SELECT_RE.match(sql) and not _LIMIT_RE.search(sql):
-            sql = f'{sql} LIMIT {int(limit)}'
+        if limit is not None and _SELECT_RE.match(sql):
+            # Wrap rather than scan for a LIMIT keyword. This keeps the cap in
+            # force when LIMIT appears inside a string, in a subquery, or with
+            # a larger value than the caller allows.
+            sql = f'SELECT * FROM ({sql}) AS _ezdata_query LIMIT {int(limit)}'
         return sql
 
     def query(self, statement: str, params: dict | None = None, limit: int | None = None) -> list[dict]:
-        return self._rows(self._with_limit(statement, limit))
+        if params:
+            raise ValueError('IoTDB queries do not support bound parameters; inline values into the SQL string')
+        sql = self._with_limit(statement, limit)
+        if limit is None:
+            return self._rows(sql)
+        return list(islice(self._iter_rows(sql), int(limit)))
 
     def extract(self, table: str, **kwargs: Any) -> Any:
         import dlt

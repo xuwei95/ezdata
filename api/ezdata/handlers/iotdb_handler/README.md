@@ -23,12 +23,16 @@ queries, ETL extraction, and ETL loads.
 | `user` | Yes | IoTDB username. |
 | `password` | Yes | IoTDB password. Stored as a secret. |
 | `database` | Yes | Database used for queries and writes. |
-| `time_zone` | No | IANA time zone used when parsing timestamps (for example `Asia/Shanghai`). Defaults to the client local zone. |
+| `time_zone` | No | IANA time zone used when parsing timestamps (for example `Asia/Shanghai`). Defaults to the apache-iotdb client default (`Session.DEFAULT_ZONE_ID`), which is resolved from the host local time zone. |
 | `timestamp_unit` | No | Unit of numeric timestamps in writes: `ms` (default), `s`, `us`, or `ns`. |
 
 The optional dependency is `apache-iotdb>=2.0.10,<3.0`, declared in
 `api/ezdata/handlers/iotdb_handler/requirements.txt` and as the `iotdb` extra
 in `api/ezdata/pyproject.toml`.
+
+When `time_zone` is omitted, the client's `Session.DEFAULT_ZONE_ID` is used;
+with the current 2.0.x client this is the host local time zone (for example
+`Asia/Shanghai` on a host configured for China Standard Time).
 
 ## Usage
 

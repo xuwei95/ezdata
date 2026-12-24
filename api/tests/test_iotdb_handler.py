@@ -6,6 +6,7 @@ handler uses, so these tests do not need a running IoTDB server.
 
 import os
 import sys
+import types
 from datetime import date, datetime
 
 import pytest
@@ -168,6 +169,36 @@ def test_connection_requires_database():
     assert 'database' in result.message
 
 
+def test_pool_passes_resolved_default_time_zone(monkeypatch):
+    class FakeSession:
+        DEFAULT_ZONE_ID = 'Asia/Shanghai'
+
+    class FakePoolConfig:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+
+    class FakePool:
+        def __init__(self, config):
+            self.config = config
+
+    session_module = types.ModuleType('iotdb.Session')
+    session_module.Session = FakeSession
+    pool_module = types.ModuleType('iotdb.table_session_pool')
+    pool_module.TableSessionPool = FakePool
+    pool_module.TableSessionPoolConfig = FakePoolConfig
+    package = types.ModuleType('iotdb')
+    package.__path__ = []
+    package.Session = session_module
+    package.table_session_pool = pool_module
+    monkeypatch.setitem(sys.modules, 'iotdb', package)
+    monkeypatch.setitem(sys.modules, 'iotdb.Session', session_module)
+    monkeypatch.setitem(sys.modules, 'iotdb.table_session_pool', pool_module)
+
+    base = {'host': '127.0.0.1', 'port': 6667, 'user': 'root', 'password': 'root', 'database': 'iotdb'}
+    assert IoTDBHandler(base).pool.config.kwargs['time_zone'] == 'Asia/Shanghai'
+    assert IoTDBHandler({**base, 'time_zone': 'UTC'}).pool.config.kwargs['time_zone'] == 'UTC'
+
+
 def test_list_tables():
     handler, session, pool = make_handler([(['TableName', 'TTL(ms)'], [['weather', 'INF'], ['sensor', 'INF']])])
     assert handler.list_tables() == ['weather', 'sensor']
@@ -202,24 +233,60 @@ def test_query_prompt_uses_sql_and_table_schema():
     assert 'SELECT' in prompt
 
 
-def test_query_appends_limit_to_select():
+def test_query_wraps_select_with_limit():
     handler, session, pool = make_handler([(['time', 'site'], [['2025-11-26 10:00:00', None]])])
     rows = handler.query('SELECT * FROM sensor_data;', limit=5)
     assert rows == [{'time': '2025-11-26 10:00:00', 'site': None}]
-    assert session.queries == ['SELECT * FROM sensor_data LIMIT 5']
+    assert session.queries == ['SELECT * FROM (SELECT * FROM sensor_data) AS _ezdata_query LIMIT 5']
 
 
-def test_query_does_not_append_limit_to_show():
+def test_query_does_not_wrap_show():
     handler, session, pool = make_handler([(['TableName', 'TTL(ms)'], [['sensor_data', 'INF']])])
     rows = handler.query('SHOW TABLES', limit=5)
     assert rows == [{'TableName': 'sensor_data', 'TTL(ms)': 'INF'}]
     assert session.queries == ['SHOW TABLES']
 
 
-def test_query_keeps_existing_limit():
+def test_query_wraps_existing_larger_limit():
     handler, session, pool = make_handler([(['time'], [['2025-11-26 10:00:00']])])
-    handler.query('SELECT * FROM sensor_data LIMIT 1;', limit=100)
-    assert session.queries == ['SELECT * FROM sensor_data LIMIT 1']
+    handler.query('SELECT * FROM sensor_data LIMIT 100000;', limit=5)
+    assert session.queries == ['SELECT * FROM (SELECT * FROM sensor_data LIMIT 100000) AS _ezdata_query LIMIT 5']
+
+
+def test_query_wraps_when_limit_appears_in_string():
+    handler, session, pool = make_handler([(['time'], [['2025-11-26 10:00:00']])])
+    handler.query("SELECT * FROM sensor_data WHERE message = 'limit'", limit=5)
+    assert session.queries == [
+        "SELECT * FROM (SELECT * FROM sensor_data WHERE message = 'limit') AS _ezdata_query LIMIT 5"
+    ]
+
+
+def test_query_caps_rows_returned_by_server():
+    handler, session, pool = make_handler([(['time'], [['1'], ['2'], ['3']])])
+    rows = handler.query('SELECT * FROM sensor_data', limit=2)
+    assert rows == [{'time': '1'}, {'time': '2'}]
+    assert session.queries == ['SELECT * FROM (SELECT * FROM sensor_data) AS _ezdata_query LIMIT 2']
+    assert session.closed == 1
+
+
+def test_query_rejects_bound_params():
+    handler, session, pool = make_handler()
+    with pytest.raises(ValueError, match='bound parameters'):
+        handler.query('SELECT * FROM sensor_data', params={'site': 'north'})
+    assert session.queries == []
+
+
+def test_query_accepts_empty_params():
+    handler, session, pool = make_handler([(['time'], [['2025-11-26 10:00:00']])])
+    rows = handler.query('SELECT * FROM sensor_data', params={}, limit=5)
+    assert rows == [{'time': '2025-11-26 10:00:00'}]
+
+
+def test_query_rejects_negative_limit():
+    handler, session, pool = make_handler()
+    with pytest.raises(ValueError, match='non-negative'):
+        handler.query('SELECT * FROM sensor_data', limit=-1)
+    assert session.queries == []
 
 
 def test_query_rejects_non_string():
